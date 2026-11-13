@@ -12,6 +12,7 @@ import { CANVAS, AUDIO, LANDSCAPE, STUDIO, SAFE, TEXT } from "../../config/stand
 import { APP_NAME } from "../../config/app.mjs";
 import { decodeAt } from "./media.js";
 import { detectBeats } from "../../engine/beats.mjs";
+import { EMPHASIS, END_CARDS, SAFE_GFX, registerFonts, planGfx, planEmphasis, planEndIcon, gfxBounds, drawGfx, refineEmphasis } from "./gfx.js";
 import { MOTIONS, TRANSITIONS, PHOTO_MOTIONS, photoMotionOf, motionAt, withMotion, applyTransition, drawSticker, stickerBox, drawSplit, drawSwipe } from "./fx.js";
 import { getFF, fontBytes, run, writeFile, readFile, rm, mkdir, mountFiles, renderSubs, lowestInk, highestInk, resetFF, freshFF, isWasmCrash } from "./ff.js";
 
@@ -123,6 +124,30 @@ async function bgmBeats(bgm, sec) {
   return detectBeats(new Float32Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 4)), 11025);
 }
 
+/** 컷 바뀌는 때·자막 나오는 때가 박자(±0.05초)에 몇 개 맞았는지 — 결과 검사용 */
+function beatFit(plan, beats) {
+  const on = t => beats.some(b => Math.abs(b - t) <= 0.05);
+  const cuts = plan.shots.slice(1).map(s => s.at), texts = plan.texts.filter(t => ["caption", "hook"].includes(t.kind) && t.start > 0.3).map(t => t.start);
+  return { cutsOnBeat: cuts.filter(on).length, cuts: cuts.length, textsOnBeat: texts.filter(on).length, texts: texts.length };
+}
+
+/** 배경음악에서 쓸 구간 고르기: 앞 6초(조용한 시작)를 건너뛰고, 영상 길이만큼이 가장 꽉 찬(소리 세기 평균이 큰) 곳. 초 단위 */
+export async function pickBgmStart(file, name, need) {
+  const fname = "bgmscan." + extOf(name || "a.mp3");
+  await prepare(); await mkdir("/job");
+  await mountFiles([new File([file], fname)]);
+  await run(["-i", `/src/${fname}`, "-ac", "1", "-ar", "2000", "-f", "f32le", "-y", "/job/scan.f32"]);
+  const b = await readFile("/job/scan.f32"); await rm("/job/scan.f32");
+  const pcm = new Float32Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 4)), sr = 2000;
+  const sec = Math.floor(pcm.length / sr), rms = [];
+  for (let s = 0; s < sec; s++) { let e = 0; for (let k = s * sr; k < (s + 1) * sr; k++) e += pcm[k] * pcm[k]; rms.push(Math.sqrt(e / sr)); }
+  const len = Math.ceil(need);
+  if (sec <= len + 8) return 0;
+  let best = { s: 0, v: -1 };
+  for (let s = 6; s + len <= sec - 1; s++) { let v = 0; for (let k = s; k < s + len; k++) v += rms[k]; if (v > best.v) best = { s, v }; }
+  return best.s;
+}
+
 const extOf = n => (/\.(\w+)$/.exec(n)?.[1] || "bin").toLowerCase();
 let sfxFor = null; // 효과음을 넣어 둔 ffmpeg (새로 켜면 다시 넣음)
 
@@ -150,7 +175,7 @@ async function makeOnce(job, log) {
   const K = KINDS[job.kind] || KINDS.food;
   const info = cleanInfo(job.info);
   if (!job.clips?.length) throw new Error("영상이나 사진을 하나 이상 넣어 주세요.");
-  if (!info.name) throw new Error(`${K.nameLabel}을 넣어 주세요.`);
+  // 가게 이름은 선택 (안 적으면 이름이 들어가는 자막·카드 줄은 빠짐)
   log("준비 중 (처음 한 번은 부품을 받아요)", 0.01);
   await prepare();
 
@@ -165,10 +190,23 @@ async function makeOnce(job, log) {
   let beat = null;
   if (job.beatSync && job.bgm?.file) {
     log("배경음악 박자 재는 중", 0.03);
-    beat = await bgmBeats(job.bgm, (tpl.length || 20) + 15).catch(() => null);
+    // 곡 목록(manifest)·내 음악 분석에 박자가 있으면 그것을 씀 (다시 안 잼)
+    beat = job.bgm.beats?.length ? { bpm: job.bgm.bpm || 0, beats: job.bgm.beats, strength: null } : await bgmBeats(job.bgm, (tpl.length || 20) + 15).catch(() => null);
     log(beat?.beats.length ? `박자: ${beat.bpm} BPM (뚜렷함 ${beat.strength})` : "박자가 뚜렷하지 않아 컷 시점은 그대로 둬요", 0.04);
   }
-  const plan = K.plan(clips, info, tpl, { beats: beat?.beats, splitCount: job.splitCount });
+  const plan = K.plan(clips, info, tpl, { beats: beat?.beats, splitCount: job.splitCount, shot: [0.5, 0.7, 1, 1.2, 1.5].includes(+job.shot) ? +job.shot : undefined });
+  // 박자를 쓰면 자막 등장도 가까운 박자로 (0초 첫 화면 제목은 그대로, 0.25초 안에서만, 끝은 그대로)
+  if (beat?.beats.length) {
+    const near = t => beat.beats.reduce((b, x) => Math.abs(x - t) < Math.abs(b - t) ? x : b, beat.beats[0]);
+    // 앞으로 당기면 바로 앞 글자의 끝도 같이 당김 (두 자막·강조 그림이 겹쳐 보이지 않게). 앞 글자가 0.8초보다 짧아지면 안 당김
+    const txt = plan.texts.filter(t => ["caption", "hook"].includes(t.kind));
+    for (const t of txt) if (t.start > 0.3) {
+      const b = near(t.start); if (Math.abs(b - t.start) > 0.25 || b >= t.end - 0.5) continue;
+      const prev = txt.filter(p => p !== t && p.start < t.start && p.end > b);
+      if (prev.some(p => b - p.start < 0.8)) continue;
+      prev.forEach(p => { p.end = b; }); t.start = b;
+    }
+  }
   // 글자 효과음(기본 끔): 켜면 글자가 나올 때마다 고른 소리 하나 (같은 때 겹치면 한 번)
   plan.sfx = TEXT_SFX[job.textSfx] ? plan.texts.filter(x => ["hook", "caption", "end"].includes(x.kind)).map(x => x.start).sort((a, b) => a - b)
     .filter((t, i, a) => !i || t - a[i - 1] > 0.15).map(t => ({ t, type: job.textSfx })) : [];
@@ -178,13 +216,36 @@ async function makeOnce(job, log) {
     for (const t of plan.texts) if (t.kind === "title" && firstFrame && t.end > firstFrame.at) t.end = firstFrame.at;
     plan.texts = plan.texts.filter(t => t.kind !== "title" || t.end - t.start > 0.5);
   }
-  const ass = buildAss(plan, tpl, { font, textStyle: job.textStyle, accent: job.accent, enter: job.enter, linePos: job.linePos });
+  // 끝카드 [사용자 2026-11-03]: 끝 문구를 비우면 끝카드는 안 나옴. 적었으면 고른 종류(저장 유도 / 위치 안내 / 문의 안내)로 — 입력한 정보만
+  // 위치 안내인데 위치를 안 적었으면 핀 그림이 틀린 안내가 되므로 저장 유도로
+  const endKind = !END_CARDS[job.endCard] || (job.endCard === "location" && !info.loc) ? "save" : job.endCard;
+  for (const t of plan.texts) if (t.kind === "end") {
+    if (!info.outro) t.card = [];
+    else if (job.endCard && END_CARDS[job.endCard]) {
+      const nameL = info.name && { text: `[${info.name}]`, size: 90 };
+      t.card = (endKind === "location" ? [nameL, info.loc && { text: info.loc, size: 60 }, { text: info.outro, size: 64, gapBefore: 34 }]
+        : endKind === "contact" ? [nameL, { text: info.outro, size: 66, gapBefore: 30 }]
+        : [nameL, [info.menu, info.price].filter(Boolean).join(" ") && { text: [info.menu, info.price].filter(Boolean).join(" "), size: 60 }, { text: info.outro, size: 66, gapBefore: 34 }]).filter(Boolean);
+    }
+  }
+  // 정보 그래픽(가격표·지도 핀·체크리스트): 입력한 정보가 있을 때만, 그 자막 대신 그 시간에 그림
+  const gfxPlan = planGfx(plan, info, { info: job.infoGfx || {} });
+  if (gfxPlan.hide.size) plan.texts = plan.texts.filter(t => !gfxPlan.hide.has(t));
+  // 상자 자막 + 형광펜이면 형광펜은 자막 상자 색으로 (그림 형광펜은 상자에 가려 안 보여서 안 그림)
+  const boxMarker = job.textStyle === "box" && job.emphasis === "marker";
+  const ass = buildAss(plan, tpl, { font, textStyle: job.textStyle, accent: job.accent, enter: job.enter, linePos: job.linePos, boxMarker });
+  // 강조 그래픽([강조어]가 있는 자막마다)·끝카드 그림. 색은 [강조] 색을 씀
+  const gfxColor = TEXT.accents[job.accent] || TEXT.color.accent, capY = (tpl.look.caption?.y ?? 0.6) * H;
+  const gfx = [...gfxPlan.items.map(it => ({ ...it, cy: it.type === "checklist" ? Math.round(H * 0.5) : Math.round(Math.min(Math.max(capY, SAFE_GFX.top + 120), SAFE_GFX.bottom - 120)) })),
+    ...planEmphasis(ass.boxes, boxMarker ? "none" : job.emphasis), ...(info.outro ? planEndIcon(plan, ass.boxes, endKind) : [])];
+  if (gfx.length) await registerFonts(fontBytes);
   log(`장면 계획: ${plan.shots.length}컷, ${plan.duration}초, 첫 장면 ${clips[plan.hero.clip].name}${plan.beatMoved ? ` · 박자에 맞춘 컷 ${plan.beatMoved}곳` : ""}`, 0.04);
   const name = fileName(info.name, tpl.name, font && FONTS[font].label);
 
   // 1) 자막 그림 (설치판과 같은 libass)
   log("자막 그리는 중", 0.05);
   const subs = await renderSubs(ass.text, plan.duration, FPS, "s");
+  const emphMeasured = refineEmphasis(gfx, subs, FPS); // 강조 그래픽 자리를 실제 자막 그림에서 다시 잼
   log(`자막 그림 ${subs.frames}장`, 0.15);
 
   // 2) 영상: 컷마다 풀어서 1080x1920 에 배치 → 자막 얹기 → 하드웨어 H.264
@@ -219,10 +280,14 @@ async function makeOnce(job, log) {
   const photoMotion = PHOTO_MOTIONS[job.photoMotion] ? job.photoMotion : "auto"; let photoN = 0;
   const motion = MOTIONS[job.motion] ? job.motion : "none", trans = TRANSITIONS[job.transition] ? job.transition : "none";
   const prev = new OffscreenCanvas(W, H), gp = prev.getContext("2d");
+  // 전환은 박자에 맞춘 컷에서 나오되, 같은 전환이 3번 넘게 연속으로 나오지 않게 4번째 컷은 그냥 컷 [사용자 2026-11-03]
+  const transAt = plan.shots.map((s, i) => i > 0 && trans !== "none" && i % 4 !== 0);
+  let transUsed = 0;
   const stickerSeen = new Set();
   for (let si = 0; si < plan.shots.length; si++) {
     const s = plan.shots[si], c = job.clips[s.clip], m = c.m, frames = Math.round(s.dur * FPS);
-    const dim = s.role === "end" && !/^frame/.test(s.fit);
+    // 정보 카드에 적을 글자가 없으면(정보를 안 넣음) 어둡게 하지 않고 그냥 장면으로 끝냄
+    const dim = s.role === "end" && !/^frame/.test(s.fit) && (plan.texts.find(t => t.kind === "end")?.card?.length ?? 0) > 0;
     const pick = picks.indexOf(s), mid = Math.round(s.dur / 2 * FPS);
     // 컷 움직임(영상 컷, 기본 끔)을 켰으면 모든 컷에, 아니면 사진 컷에만 '사진 컷 움직임'(기본 번갈아)
     const still = !["end", "split", "swipe"].includes(s.role);
@@ -260,10 +325,12 @@ async function makeOnce(job, log) {
   }
   // 컷 하나의 k번째 장을 마무리: 전환 → 스티커 → (앞 컷 마지막 장 저장) → 썸네일 후보 → 자막 얹고 굽기
   function finishFx(si, s, k, frames, pick, mid, fresh) {
-    if (si > 0 && trans !== "none") applyTransition(g, main, prev, trans, k);
-    const st = job.clips[s.clip].sticker;
-    if (st?.type && st.type !== "none" && s.role !== "end") drawSticker(g, st.type, st.pos, fresh && k < 6 ? (k + 1) / 6 : 1);
-    if (k === frames - 1) { gp.clearRect(0, 0, W, H); gp.drawImage(main, 0, 0); }
+    if (transAt[si]) { applyTransition(g, main, prev, trans, k); if (k === 0) transUsed++; }
+    const st = job.clips[s.clip].sticker, stOn = st?.type && st.type !== "none" && s.role !== "end", stA = fresh && k < 6 ? (k + 1) / 6 : 1;
+    // 다음 전환에 쓸 이 컷 마지막 장은 강조 그림(동그라미·밑줄·마커 등)을 얹기 전에 저장 — 자막은 이미 끝났는데 그림만 옛 화면과 함께 밀려 나가지 않게. 스티커는 그 장면 것이라 같이 저장
+    if (k === frames - 1) { gp.clearRect(0, 0, W, H); gp.drawImage(main, 0, 0); if (stOn) drawSticker(gp, st.type, st.pos, stA); }
+    if (gfx.length) { const tt = n / FPS; for (const it of gfx) drawGfx(g, it, tt, gfxColor); }
+    if (stOn) drawSticker(g, st.type, st.pos, stA);
     if (pick >= 0 && k === mid) { const t = new OffscreenCanvas(W, H); t.getContext("2d").drawImage(main, 0, 0); thumbBase.set(pick, t); }
     put();
   }
@@ -287,7 +354,9 @@ async function makeOnce(job, log) {
     else inputs.push("-f", "lavfi", "-t", String(s.dur + 0.1), "-i", "anullsrc=r=48000:cl=stereo");
     al.push(`[${i}:a]asetpts=PTS-STARTPTS,aresample=48000,${has && sp !== 1 ? `atempo=${sp},` : ""}aformat=sample_fmts=s16:channel_layouts=stereo,volume=${has ? vol : 0},afade=t=in:d=${fade},apad,afade=t=out:st=${(s.dur - fade).toFixed(3)}:d=${fade},atrim=0:${s.dur}[p${i}]`);
   });
-  al.push(plan.shots.map((_, i) => `[p${i}]`).join("") + `concat=n=${plan.shots.length}:v=0:a=1[a0]`);
+  // 원래 소리 나올 때 음악 줄이기(duck): 찍은 소리를 기준으로 음악을 눌러 줌 (말소리·지글지글 소리가 묻히지 않게)
+  const duck = !!(job.duck && job.bgm?.file && vol > 0 && plan.shots.some(s => s.kind === "video" && s.hasAudio !== false));
+  al.push(plan.shots.map((_, i) => `[p${i}]`).join("") + `concat=n=${plan.shots.length}:v=0:a=1` + (duck ? `,asplit=2[a0][a0k]` : `[a0]`));
   const mixIn = ["[a0]"];
   let idx = plan.shots.length;
   plan.sfx.forEach((e, k) => {
@@ -299,7 +368,9 @@ async function makeOnce(job, log) {
     inputs.push("-stream_loop", "-1", "-i", `/src/${files[files.length - 1].name}`);
     const start = Math.max(0, +job.bgm.start || 0), fade = Math.min(plan.duration / 2, Math.max(0, job.bgm.fade ?? 2));
     al.push(`[${idx++}:a]atrim=start=${start},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${job.bgm.volume ?? 0.35},atrim=0:${plan.duration}` +
-      (fade > 0 ? `,afade=t=out:st=${Math.max(0, plan.duration - fade).toFixed(2)}:d=${fade}` : "") + `[bg]`); mixIn.push("[bg]");
+      (fade > 0 ? `,afade=t=out:st=${Math.max(0, plan.duration - fade).toFixed(2)}:d=${fade}` : "") + (duck ? `[bgraw]` : `[bg]`));
+    if (duck) al.push(`[a0k]aformat=sample_fmts=fltp:channel_layouts=stereo[sc]`, `[bgraw][sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=400:makeup=1[bg]`);
+    mixIn.push("[bg]");
   }
   al.push(`${mixIn.join("")}amix=inputs=${mixIn.length}:normalize=0:duration=first[mix]`);
   const baseLoud = `loudnorm=I=${AUDIO.targetLufs}:TP=${AUDIO.truePeakDb}:LRA=${AUDIO.lra}`;
@@ -341,6 +412,7 @@ async function makeOnce(job, log) {
   const gnum = re => { const mm = sum.match(re); return mm ? +mm[1] : null; };
   const dm = /Duration: (\d+):(\d+):([\d.]+)/.exec(e);
   // 스티커도 위 15%·아래 1/5 밖에 있는지
+  const gb2 = gfxBounds(gfx), gfxOk = !gb2 || (gb2.top >= SAFE_GFX.top && gb2.bottom <= SAFE_GFX.bottom);
   const stickerSafe = job.clips.every(c => !c.sticker?.type || c.sticker.type === "none" || (b => b.top >= SAFE.topForbiddenTo && b.bottom <= SAFE.bottomForbiddenFrom)(stickerBox(c.sticker.pos)));
   // 스티커가 같은 때 나오는 자막 글자를 가리는지 (글자 상자와 스티커 칸이 겹치면 셈)
   let stickerOverText = 0;
@@ -361,7 +433,10 @@ async function makeOnce(job, log) {
   const check = { duration: dm ? Math.round((+dm[1] * 3600 + +dm[2] * 60 + +dm[3]) * 100) / 100 : null, frames: n, plannedShots: plan.shots.length,
     lufs, peak: gnum(/Peak:\s+(-?[\d.]+) dBFS/), lufsOk: lufs != null && Math.abs(lufs - AUDIO.targetLufs) <= AUDIO.lufsTolerance,
     textBottomPx: bottom, bottomFifthFrom: SAFE.bottomForbiddenFrom, bottomFifthOk: bottom == null || bottom <= SAFE.bottomForbiddenFrom,
-    stickersOk: stickerSafe, stickerOverText, effects: { motion, photoMotion, transition: trans, enter: job.enter || "pop", textSfx: usedSfxKind, beat: beat ? { bpm: beat.bpm, moved: plan.beatMoved || 0 } : null, speeds: [...new Set(plan.shots.map(s => s.speed || 1))], stickers: job.clips.filter(c => c.sticker?.type && c.sticker.type !== "none").length },
+    stickersOk: stickerSafe, stickerOverText, gfxTopPx: gb2?.top ?? null, gfxBottomPx: gb2?.bottom ?? null, gfxOk,
+    effects: { motion, photoMotion, transition: trans, transitionsUsed: transUsed, enter: job.enter || "pop", entersUsed: [...new Set(plan.texts.filter(t => t.enter && ["hook", "caption"].includes(t.kind)).map(t => t.enter))],
+      emphasis: boxMarker ? ["marker"] : [...new Set(gfx.filter(g => EMPHASIS[g.type]).map(g => g.type))], emphasisSpans: boxMarker ? ass.boxes.filter(b => b.text.includes("[")).map(b => `marker(상자) y${Math.round(b.y)} ${b.text}`) : gfx.filter(g => EMPHASIS[g.type]).map(g => `${g.type} x${Math.round(g.x0)}~${Math.round(g.x1)} y${Math.round(g.y)}${g.measured ? " 잼" : " 어림"}`), infoGfx: [...new Set(gfx.filter(g => ["price", "pin", "checklist"].includes(g.type)).map(g => g.type + (g.count ? "+count" : "")))],
+      endCard: info.outro ? endKind : "없음(끝 문구 없음)", textSfx: usedSfxKind, beat: beat ? { bpm: beat.bpm, strength: beat.strength, moved: plan.beatMoved || 0, ...beatFit(plan, beat.beats) } : null, duck, speeds: [...new Set(plan.shots.map(s => s.speed || 1))], stickers: job.clips.filter(c => c.sticker?.type && c.sticker.type !== "none").length },
     textTopPx: topInk, topFrom: SAFE.topForbiddenTo, topOk: topInk == null || topInk >= SAFE.topForbiddenTo,
     captionMinPx: capMin, captionWarnBelow: TEXT.captionRange.warnBelow, captionSizeOk: capMin == null || capMin >= TEXT.captionRange.warnBelow,
     firstTitle: first ? { end: first.end, sizePx: Math.min(...firstBoxes.map(b => b.size)), lines: firstBoxes.map(b => b.text) } : null };

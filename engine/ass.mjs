@@ -7,7 +7,9 @@ import { FONTS, FALLBACK, fontName, missingChars } from "./fonts.mjs";
 const W = CANVAS.width, H = CANVAS.height;
 const LINE = 1.22;           // 줄 간격 = 글자 크기 × 1.22
 // 글꼴마다 같은 크기라도 실제 글자가 작게 보이는 정도 보정 (손글씨는 작게 나옴)
-const SCALE = { hand: 1.3, kitsch: 0.95, title: 1.0, retro: 1.05, round: 1.0, serif: 1.0, gothic: 1, heavy: 1 };
+// [사용자 2026-11-13] 손글씨가 작고 가늘어 안 읽힘 → 1.3 에서 1.5 (손글씨 글자 높이가 같은 크기 고딕의 약 2/3, 폭은 약 절반)
+// 이 배율은 크기 범위(첫 화면 120~160·자막 70~90) 를 맞춘 '뒤'에 곱하고, 넓이 한도도 같은 배율로 늘림 (폭 어림은 고딕 기준이라)
+const SCALE = { hand: 1.5, kitsch: 0.95, title: 1.0, retro: 1.05, round: 1.0, serif: 1.0, gothic: 1, heavy: 1 };
 
 /** RGB "#RRGGBB" → ASS "&HBBGGRR&" (alpha 0~255 주면 &HAABBGGRR) */
 export const ass = (hex, a) => { const h = hex.replace("#", ""); const bgr = `${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}`.toUpperCase(); return a == null ? `&H${bgr}&` : `&H${a.toString(16).padStart(2, "0").toUpperCase()}${bgr}&`; };
@@ -96,10 +98,11 @@ function withFallback(text, key, base) {
   return out;
 }
 
-/** [강조] → 강조색 (size 를 주면 강조 글자를 TEXT.emphasisScale 배 크게) */
-function colorize(s, base, accent, size) {
+/** [강조] → 강조색 (size 를 주면 강조 글자를 TEXT.emphasisScale 배 크게). late: 강조어만 처음엔 기본색 → late 초 뒤 강조색으로 바뀜 */
+function colorize(s, base, accent, size, late = 0, mark = "", markOff = "") {
   const big = size ? `\\fs${Math.round(size * TEXT.emphasisScale)}` : "", back = size ? `\\fs${size}` : "";
-  return s.replace(/\[([^\]]+)\]/g, `{\\c${ass(accent)}${big}}$1{\\c${ass(base)}${back}}`);
+  const on = (late ? `\\c${ass(base)}${big}\\t(${Math.round(late * 1000)},${Math.round(late * 1000) + 200},\\c${ass(accent)})` : `\\c${ass(accent)}${big}`) + mark;
+  return s.replace(/\[([^\]]+)\]/g, `{${on}}$1{\\c${ass(base)}${back}${markOff}}`);
 }
 
 /** 글씨 스타일(사용자 고름)을 look 위에 덮음: box 상자 / outline 흰 글씨+검정 테두리 8px / shadow 흰 글씨+진한 그림자 */
@@ -124,23 +127,54 @@ export function dialogue(start, end, o, st, layer = 1) {
     : Math.max(st.stroke === 0 ? 0 : 2, Math.round(o.size * (st.stroke ?? 0.1)));
   const shad = st.shadow ?? 0;
   const shadA = st.textStyle === "shadow" ? "\\4a&H20&" : "";
-  // 글자 등장 (한 번만): pop 튀어나오기 0.2초 1.1→1배 / slide 아래에서 밀려 올라오기 / type 한 글자씩. 말하는 영상은 예전 그대로
+  // 글자 등장 8종 (모두 한 번만, 0.2~0.4초) [사용자 2026-11-03]. 말하는 영상(st.enter 없음)은 예전 그대로
+  //  pop 튀어나오기 1.1→1 0.2초 / type 한 글자씩 0.4초 / slide 아래에서 밀려 올라오기 0.25초 / wave 글자별 물결 0.35초 / bang 크게 쾅 1.3→1 0.25초
+  //  wipe 지우며 바뀌기(왼쪽부터 드러남) 0.3초 / accent [강조어]만 0.15초 뒤 색 바뀜 / cross 2줄 교차(윗줄 왼쪽·아랫줄 오른쪽에서) 0.3초
   const enter = st.pop === false ? "none" : st.enter || "legacy";
-  const anim = enter === "pop" ? `\\fscx110\\fscy110\\t(0,200,\\fscx100\\fscy100)\\fad(60,0)` : enter === "slide" ? `\\fad(100,0)` : enter === "legacy" ? `\\fscx82\\fscy82\\t(0,130,\\fscx100\\fscy100)\\fad(60,0)` : "";
-  const place = enter === "slide" ? `\\move(${W / 2},${o.y + Math.round(o.size * 0.6)},${W / 2},${o.y},0,250)` : `\\pos(${W / 2},${o.y})`;
+  const half = Math.round(textWidth(o.text, o.size) / 2) + 30;
+  const anim = enter === "pop" ? `\\fscx110\\fscy110\\t(0,200,\\fscx100\\fscy100)\\fad(60,0)`
+    : enter === "bang" ? `\\fscx130\\fscy130\\t(0,250,0.6,\\fscx100\\fscy100)\\fad(40,0)`
+    : enter === "slide" || enter === "cross" ? `\\fad(100,0)` : enter === "accent" ? `\\fad(120,0)`
+    : enter === "wipe" ? `\\clip(${W / 2 - half},${o.y - o.size},${W / 2 - half},${o.y + o.size})\\t(0,300,\\clip(${W / 2 - half},${o.y - o.size},${W / 2 + half},${o.y + o.size}))`
+    : enter === "legacy" ? `\\fscx82\\fscy82\\t(0,130,\\fscx100\\fscy100)\\fad(60,0)` : "";
+  const dx = (o.li ?? 0) % 2 ? 260 : -260;
+  // slide: 화면 아래쪽(y > 60%) 글자는 위에서 내려오게 — 아래에서 올라오면 첫 0.1초가 아래 금지칸(1536px~)을 넘음
+  const slideFrom = o.y > H * 0.6 ? o.y - Math.round(o.size * 0.6) : o.y + Math.round(o.size * 0.6);
+  const place = enter === "slide" ? `\\move(${W / 2},${slideFrom},${W / 2},${o.y},0,250)`
+    : enter === "cross" ? `\\move(${W / 2 + dx},${o.y},${W / 2},${o.y},0,300)` : `\\pos(${W / 2},${o.y})`;
   const boxA = (st.boxAlpha ?? 0x50).toString(16).padStart(2, "0").toUpperCase();
   const outline = box ? `\\3c${ass(st.box, st.boxAlpha ?? 0x50)}\\3a&H${boxA}&` : `\\3c${ass(st.strokeColor || TEXT.color.stroke)}`;
   const style = box ? "Box" : "Base";
-  let body = colorize(withFallback(o.text, key), color, accent, st.textStyle ? o.size : 0).replace(/\[/g, "").replace(/\]/g, "");
+  // [사용자 2026-11-13] 상자 자막 + 형광펜: 그림으로 그린 형광펜은 상자에 가려 안 보임 → [강조어] 뒤 상자만 0.25~0.5초에 분홍으로 바뀜 (형광펜 칠해지는 때와 같게)
+  const bm = box && st.boxMark, mOn = bm ? `\\t(250,500,\\3c${ass(TEXT.boxMarker)})` : "", mOff = bm ? `\\3c${ass(st.box)}\\t(0,1,\\3c${ass(st.box)})` : "";
+  let body = colorize(withFallback(o.text, key), color, accent, st.textStyle ? o.size : 0, enter === "accent" ? 0.15 : 0, mOn, mOff).replace(/\[/g, "").replace(/\]/g, "");
   if (enter === "type") body = typeOn(body, { a3: box ? boxA : "00", a4: st.textStyle === "shadow" ? "20" : "00" });
+  if (enter === "wave") body = waveOn(body, { a3: box ? boxA : "00", a4: st.textStyle === "shadow" ? "20" : "00" });
   return `Dialogue: ${layer},${ts(start)},${ts(end)},${style},,0,0,0,,{\\an5${place}\\fn${fontName(key)}\\fs${o.size}\\bord${bord}\\shad${shad}\\4c&H000000&${shadA}\\c${ass(color)}${outline}${anim}}${body}`;
 }
 
-/** 한 글자씩 나타나기: 글자마다 처음엔 투명 → 차례가 오면 보임 (전체 0.7초 안, 글자당 최대 0.06초) */
+/** 글자별 물결: 글자마다 납작하게 시작해 차례로 제 높이로 (전체 0.35초 안, 글자마다 0.16초) */
+function waveOn(body, { a3, a4 }) {
+  const parts = body.split(/(\{[^}]*\})/);
+  const n = parts.filter(p => !p.startsWith("{")).reduce((a, p) => a + [...p].filter(ch => ch !== " ").length, 0);
+  const step = Math.min(40, 190 / Math.max(1, n));
+  let j = 0, out = "";
+  for (const p of parts) {
+    if (p.startsWith("{")) { out += p; continue; }
+    for (const ch of p) {
+      if (ch === " ") { out += ch; continue; }
+      const t = Math.round(j++ * step);
+      out += `{\\fscy40\\1a&HFF&\\3a&HFF&\\4a&HFF&\\t(${t},${t + 160},\\fscy100\\1a&H00&\\3a&H${a3}&\\4a&H${a4}&)}${ch}`;
+    }
+  }
+  return out;
+}
+
+/** 한 글자씩 나타나기: 글자마다 처음엔 투명 → 차례가 오면 보임 (전체 0.4초 안, 글자당 최대 0.05초) */
 function typeOn(body, { a3, a4 }) {
   const parts = body.split(/(\{[^}]*\})/);
   const n = parts.filter(p => !p.startsWith("{")).reduce((a, p) => a + [...p].filter(ch => ch !== " ").length, 0);
-  const step = Math.min(60, 700 / Math.max(1, n));
+  const step = Math.min(50, 400 / Math.max(1, n));
   let j = 0, out = "";
   for (const p of parts) {
     if (p.startsWith("{")) { out += p; continue; }
@@ -173,26 +207,34 @@ export function buildAss(plan, tpl, opts = {}) {
   const S = TEXT.styles[opts.textStyle] ? opts.textStyle : "outline";
   const A = TEXT.accents[opts.accent] || null;
   const E = TEXT.enters[opts.enter] ? opts.enter : "pop";
-  const sty = st => ({ ...withTextStyle(st, S, A), enter: E });
+  // 같은 글자 등장이 한 영상에 3번 넘게 연속으로 나오지 않게: 4번째마다 다른 등장 하나를 끼움 [사용자 2026-11-03]
+  const ALT = { pop: "slide", slide: "pop", type: "pop", wave: "pop", bang: "pop", wipe: "slide", accent: "pop", cross: "slide" };
+  let run = 0, cur = E;
+  const nextEnter = () => { run++; cur = run % 4 === 0 ? ALT[E] : E; return cur; };
+  const sty = st => ({ ...withTextStyle(st, S, A), enter: cur, boxMark: !!opts.boxMarker });
   const top = SAFE.topForbiddenTo;
   const ev = [], boxes = [];
-  const push = (t, o, st, layer) => { ev.push(dialogue(t.start, t.end, o, st, layer)); boxes.push({ ...o, kind: t.kind, start: t.start, end: t.end }); };
+  const push = (t, o, st, layer) => { ev.push(dialogue(t.start, t.end, o, st, layer)); boxes.push({ ...o, kind: t.kind, start: t.start, end: t.end, font: FONTS[st.font] ? st.font : FALLBACK, emph: !!st.textStyle, accent: st.accent || TEXT.color.accent, fill: st.color || TEXT.color.fill }); }; // font: 강조 그래픽이 실제 글꼴로 폭을 잼 · accent/fill: 그린 자막에서 강조어 자리를 찾음
   const look = tpl.look;
   const pad = st => st.box ? 0.85 : 0.6;
   for (const t of plan.texts) {
+    if (["hook", "caption"].includes(t.kind)) nextEnter(); else cur = E;
+    t.enter = cur; // 결과 검사·보고용 (이 글자에 쓴 등장)
     if (t.kind === "hook" && t.first) {
       // 첫 화면 제목('한마디'): 템플릿 큰 제목 글꼴(없으면 굵은 글꼴), 가운데 위쪽
       const st = sty(styleOf(look.hook || { font: "heavy", size: TEXT.firstTitle.size, y: TEXT.firstTitle.y }, F));
-      layoutLines(firstTitleLines(t.lines.join(" ")), H * (look.hook?.y ?? tpl.firstTitleY ?? TEXT.firstTitle.y), pad(st), top).forEach(o => push(t, o, st, 2));
+      const k = SCALE[st.font] || 1;
+      const fl = firstTitleLines(t.lines.join(" ")).map(o => ({ ...o, size: Math.round(o.size * k), maxW: MAXW * k }));
+      layoutLines(fl, H * (look.hook?.y ?? tpl.firstTitleY ?? TEXT.firstTitle.y), pad(st), top).forEach((o, i) => push(t, { ...o, li: i }, st, 2));
     } else if (t.kind === "hook" && look.hook) {
-      const st = sty(styleOf(look.hook, F));
+      const st = sty(styleOf(look.hook, F)), k = SCALE[st.font] || 1;
       const sizes = st.lineScale || [0.8, 1];
-      const lines = t.lines.map((s, i) => ({ text: s, size: Math.round(st.size * (t.lines.length > 1 ? (sizes[i] ?? 1) : 1)) }));
-      layoutLines(lines, H * st.y, pad(st), top).forEach(o => push(t, o, st, 2));
+      const lines = t.lines.map((s, i) => ({ text: s, size: Math.round(st.size * (t.lines.length > 1 ? (sizes[i] ?? 1) : 1)), maxW: MAXW * k }));
+      layoutLines(lines, H * st.y, pad(st), top).forEach((o, i) => push(t, { ...o, li: i }, st, 2));
     } else if (t.kind === "caption" || (t.kind === "hook" && !look.hook)) {
       const st = sty(styleOf(look.caption, F));
-      const size = clamp(st.size, TEXT.captionRange);
-      layoutLines(t.lines.map(s => ({ text: s, size })), H * st.y, pad(st), top).forEach(o => push(t, o, st, 1));
+      const k = SCALE[st.font] || 1, size = Math.round(clamp(Math.round(st.size / k), TEXT.captionRange) * k);
+      layoutLines(t.lines.map(s => ({ text: s, size, maxW: MAXW * k })), H * st.y, pad(st), top).forEach((o, i) => push(t, { ...o, li: i }, st, 1));
     } else if (t.kind === "title" && look.title) {
       const st = sty(styleOf(look.title, F));
       const subSt = { ...st, font: look.title.subFont ? (F && F !== "template" ? F : look.title.subFont) : st.font, box: S === "box" ? (look.title.subBox ?? st.box) : null };

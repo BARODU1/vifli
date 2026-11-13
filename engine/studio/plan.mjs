@@ -36,7 +36,7 @@ const spread = (arr, n) => arr.length <= n ? arr : Array.from({ length: n }, (_,
  */
 export function planStudio(clips, info, tpl, opts = {}) {
   const total = tpl.length ?? STUDIO.length.target;
-  const shotLen = tpl.shot ?? STUDIO.shot.default;
+  const shotLen = opts.shot ?? tpl.shot ?? STUDIO.shot.default;
   const resLen = tpl.resultShot ?? STUDIO.resultShot;
   const role = c => c.role || "space";
   const idx = clips.map((c, i) => i);

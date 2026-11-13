@@ -2,9 +2,10 @@
 import { layoutLines, ass } from "./ass.mjs";
 import { CANVAS, SAFE, TEXT } from "../config/standards.mjs";
 
-/** 입력한 정보 정리: 앞뒤 빈칸 빼기, '자막 더 넣기'는 한 줄에 하나·최대 6줄 */
+/** 입력한 정보 정리: 앞뒤 빈칸 빼기, 안 적은 칸은 빈 글자(자막에 'undefined' 가 나오지 않게), '자막 더 넣기'는 한 줄에 하나·최대 6줄 */
+const INFO_KEYS = ["area", "name", "menu", "price", "loc", "hook", "outro", "areaEn"];
 export function cleanInfo(raw = {}) {
-  const info = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "lines").map(([k, v]) => [k, String(v || "").trim()]));
+  const info = Object.fromEntries([...new Set([...INFO_KEYS, ...Object.keys(raw)])].filter(k => k !== "lines").map(k => [k, String(raw[k] ?? "").trim()]));
   info.lines = (Array.isArray(raw.lines) ? raw.lines : String(raw.lines || "").split(/\r?\n/)).map(x => String(x).trim()).filter(Boolean).slice(0, 6);
   return info;
 }
@@ -39,7 +40,7 @@ export function thumbLines(info) {
     [`[${info.name}]`, [info.menu, info.price].filter(Boolean).join(" ")],
     [info.area, `[${info.menu || info.name}]`],
     [info.hook || info.name, `${info.name} ${info.menu}`.trim()],
-  ].map(L => L.filter(Boolean).map((t, i) => ({ text: t, size: i ? 84 : 128 })));
+  ].map(L => L.map(t => String(t ?? "").replace(/\[\s*\]/g, "").replace(/\s{2,}/g, " ").trim()).filter(Boolean).map((t, i) => ({ text: t, size: i ? 84 : 128 })));
 }
 
 /** 장면 6장 시각: 첫 장면, 큰 제목, 자막 장면들, 정보 카드 (서로 0.5초 넘게 떨어지게) */

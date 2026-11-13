@@ -77,10 +77,30 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
 .mrow .t{font-weight:800;font-size:16px}
 .mrow .s{color:var(--sub);font-size:13px;margin-top:2px}
 .mbadge{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:800;margin-left:6px}
+#dropMusic{margin-top:8px;border:2px dashed #9cc3f0;border-radius:10px;padding:8px;text-align:center;color:#557;font-size:13px}#dropMusic.on{background:#dcecff;border-color:#2f7de1}
+input.fromblog,textarea.fromblog{background:#fffbe0;border-color:#e8c900}
+.src{font-size:12px;color:#8a6d00;margin-top:3px;line-height:1.4}
+.src .alt{display:inline-block;background:#f3f3f3;border-radius:6px;padding:0 6px;margin:2px 3px 0 0;cursor:pointer;color:var(--ink)}
+.confirm{display:none;background:#fffbe0;border:2px solid #e8c900;border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:700}
+#blogText{width:100%;padding:10px 12px;border:1px solid #d5d8e0;border-radius:9px;font-size:15px;font-family:inherit}
 .mbadge.need{background:#ffe3e3;color:#b00020}.mbadge.own{background:#e3f6ec;color:#0a6b43}.mbadge.free{background:#eef1f7;color:#556}
 .empty{color:var(--sub);text-align:center;padding:60px 0;background:#f6f6f8;border-radius:12px}
 .note{background:#fffbe0;border:1px solid #e8c900;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6}
 .stop{display:none;background:#fff;border:2px solid var(--warn);color:var(--warn);border-radius:12px;padding:16px;margin:18px;font-weight:700;line-height:1.6}
+.kinds{display:flex;gap:8px;flex-wrap:wrap}
+.kinds .tab{border:2px solid var(--line);background:#fff;color:var(--ink);padding:14px 20px;font-size:17px;border-radius:12px}
+.kinds .tab.on{border-color:var(--main);background:#fff4ee;color:var(--ink)}
+.kinds .tab.off{opacity:.5;cursor:pointer}
+details.fold summary{cursor:pointer;font-weight:700;font-size:16px;padding:6px 0}
+details.fold{margin-top:10px}
+#manual{padding:14px 20px}
+.card.inner{box-shadow:none;border:1px solid var(--line)}
+.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.vcard{border:2px solid var(--line);border-radius:12px;padding:6px;font-size:13px;line-height:1.5}
+.vcard.rec{border-color:var(--main)}
+.vcard video{max-height:300px}
+.vcard b{font-size:15px}
+.vcard button{width:100%;margin-top:4px;padding:7px 4px;font-size:13px}
 @media (max-width:1000px){.wrap{grid-template-columns:1fr}.right .card{position:static}}
 @media (max-width:560px){.wrap{padding:10px}.grid2{grid-template-columns:1fr}.card{padding:14px}header{padding:10px 14px;gap:10px}}
 </style>
@@ -88,11 +108,6 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
 <body>
 <header>
   <h1>비플리</h1>
-  <div class="tabs">
-    <div class="tab on" data-kind="food">맛집용</div>
-    <div class="tab" data-kind="studio">사진관용</div>
-    <div class="tab off" title="AI 마케팅은 지금은 설치판에서만 돼요">AI 마케팅용 <small>(설치판)</small></div>
-  </div>
   <span class="ver">사이트판 · 영상은 이 기기 안에서만 만들어요</span>
 </header>
 <div class="stop" id="stop"></div>
@@ -111,7 +126,53 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
   </div>
 
   <div class="card">
-    <h2><span class="n">2</span>템플릿 고르기</h2>
+    <h2><span class="n">2</span>용도</h2>
+    <div class="kinds">
+      <div class="tab on" data-kind="food">🍜 맛집</div>
+      <div class="tab" data-kind="studio">📷 사진관</div>
+      <div class="tab off" id="aiTab" title="설치판에서만 자동으로 만들 수 있어요">🎙 AI 마케팅 <small>(설치판)</small></div>
+    </div>
+    <div class="note" id="aiNote" style="display:none;margin-top:10px">🎙 AI 마케팅은 <b>설치판에서만 자동으로 만들 수 있어요.</b> (말하는 영상의 받아쓰기 부품이 브라우저에서 돌지 않아요 — 윈도우 설치판을 써 주세요)</div>
+  </div>
+
+  <div class="card">
+    <details class="fold" id="blogCard" style="margin:0 0 12px">
+      <summary>📋 <b>블로그 글로 채우기</b> <span class="hint">— 선택 · 내가 쓴 글을 붙여 넣으면 이름·가격 같은 정보를 찾아 줘요</span></summary>
+      <div style="margin-top:10px">
+        <textarea id="blogText" rows="5" placeholder="내 블로그 글을 통째로 복사해서 붙여 넣으세요. (사진은 1번 칸에 따로 넣어 주세요)"></textarea>
+        <button class="btn light" id="blogTextGo" style="margin-top:6px">글에서 가게 정보 찾기</button>
+        <div class="hint" style="margin-top:6px">⚠ <b>내가 쓴 블로그 글만</b> 넣어 주세요. 글은 이 기기 안에서만 읽고 어디에도 보내지 않아요. 글에 적힌 말만 옮기고, 새 말은 만들지 않아요.</div>
+        <div id="blogStatus" class="hint" style="margin-top:8px;font-weight:700"></div>
+        <div id="blogLinesWrap" style="margin-top:8px"></div>
+      </div>
+    </details>
+    <h2><span class="n">3</span><span id="l_hook">한마디 (첫 화면)</span> <span class="hint" style="font-weight:400">— 선택 · 적으면 0초 첫 화면에 크게 나와요</span></h2>
+    <input type="text" id="i_hook">
+    <details class="fold" id="moreInfo">
+      <summary><span id="infoTitle">가게 정보</span> 더 넣기 (선택) <span class="hint">— 입력한 것만 자막에 나와요 (사실만 적어 주세요)</span></summary>
+      <div class="grid2" style="margin-top:10px">
+        <div><label id="l_area">지역</label><input type="text" id="i_area"></div>
+        <div><label id="l_name">가게 이름</label><input type="text" id="i_name"></div>
+        <div><label id="l_menu">대표 메뉴</label><input type="text" id="i_menu"></div>
+        <div><label id="l_price">가격</label><input type="text" id="i_price"></div>
+        <div><label id="l_loc">위치 한 줄</label><input type="text" id="i_loc"></div>
+        <div><label id="l_outro">끝 문구 (마지막 화면 · 비우면 안 나와요)</label><input type="text" id="i_outro"></div>
+      </div>
+      <div style="margin-top:10px"><label>자막 더 넣기 (선택 · 한 줄에 하나 · 사실만, 최대 6줄)</label>
+        <textarea id="i_lines" rows="3"></textarea></div>
+      <div class="hint" style="margin-top:8px" id="emHint"></div>
+    </details>
+    <label class="confirm" id="blogConfirmBox"><input type="checkbox" id="blogConfirm"> 노란 칸(블로그 글에서 가져온 정보)이 지금도 맞는지 확인했어요</label>
+  </div>
+
+  <button class="make" id="auto">✨ 자동으로 만들기</button>
+  <div class="hint" style="margin:8px 4px 14px">같은 재료로 <b>신나는 · 감성 · 정보형</b> 3가지를 만들어 나란히 보여 드려요. 마음에 드는 것만 저장하세요. (20초 영상 하나에 약 1분, 3개 약 3분)</div>
+
+  <details class="fold card" id="manual">
+    <summary><b>직접 고치기</b> <span class="hint">— 템플릿 · 글꼴 · 편집 효과 · 음악을 직접 정해서 만들기</span></summary>
+    <div style="margin-top:12px">
+  <div class="card inner">
+    <h2><span class="n">A</span>템플릿 고르기</h2>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="btn" id="openPicker">🖼 미리보기로 고르기</button>
       <label style="margin:0;font-size:15px;color:var(--ink)"><input type="checkbox" id="multi"> 여러 템플릿 한 번에 만들기</label>
@@ -126,15 +187,21 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
     <div class="chosen" id="chosen"></div>
   </div>
 
-  <div class="card">
-    <h2><span class="n">✦</span>편집 효과 <span class="hint" style="font-weight:400">— 모두 은은하게, 한 번만. 안 바꾸면 지금처럼 나와요</span></h2>
+  <div class="card inner">
+    <h2><span class="n">B</span>편집 효과 <span class="hint" style="font-weight:400">— 모두 은은하게, 한 번만. 안 바꾸면 지금처럼 나와요</span></h2>
     <div class="grid2">
       <div><label>컷 움직임 <span class="hint">(모든 컷)</span></label><select id="fx_motion"></select></div>
       <div><label>사진 컷 움직임 <span class="hint">(사진으로 된 컷만)</span></label><select id="fx_photo"></select></div>
+      <div><label>컷 길이</label><select id="fx_shot"><option value="" selected>템플릿대로</option><option value="0.5">0.5초 (아주 빠르게)</option><option value="0.7">0.7초 (빠르게)</option><option value="1">1초</option><option value="1.2">1.2초</option><option value="1.5">1.5초 (천천히)</option></select></div>
       <div><label>글자 등장</label><select id="fx_enter"></select></div>
-      <div><label>장면 전환</label><select id="fx_trans"></select></div>
+      <div><label>장면 전환 <span class="hint">(박자에 맞춘 컷에서, 3번 넘게 연속으론 안 나옴)</span></label><select id="fx_trans"></select></div>
+      <div><label>강조 그래픽 <span class="hint">([강조어]가 있는 자막에)</span></label><select id="fx_emph"></select></div>
+      <div><label>끝카드 <span class="hint">(끝 문구를 적었을 때만 나와요)</span></label><select id="fx_end"></select></div>
+      <div><label>정보 그래픽 <span class="hint">(적은 정보가 있을 때만)</span></label>
+        <label style="display:inline;margin-right:8px"><input type="checkbox" id="fx_price"> 가격표</label><label style="display:inline;margin-right:8px"><input type="checkbox" id="fx_count"> 숫자 올라가기</label>
+        <label style="display:inline;margin-right:8px"><input type="checkbox" id="fx_pin"> 지도 핀</label><label style="display:inline"><input type="checkbox" id="fx_check"> 체크리스트</label></div>
       <div><label>글자 효과음 <a href="#" id="sfxTry" class="hint" style="margin-left:6px">▶ 들어 보기</a></label><select id="fx_sfx"></select></div>
-      <div><label><input type="checkbox" id="fx_beat"> 컷을 배경음악 박자에 맞추기</label><div class="hint" id="beatHint">4번 칸에서 배경음악을 고르면 쓸 수 있어요</div></div>
+      <div><label><input type="checkbox" id="fx_beat"> 컷을 배경음악 박자에 맞추기</label><div class="hint" id="beatHint">C칸에서 배경음악을 고르면 쓸 수 있어요</div></div>
       <div id="areaEnBox"><label><input type="checkbox" id="fx_areaEn"> 영어 지역명 넣기 <span class="hint">('지역 크게' 템플릿)</span></label><input type="text" id="i_areaEn" placeholder="지역을 쓰면 자동으로 채워져요 (고쳐 써도 돼요)"></div>
       <div id="splitBox" style="display:none"><label>분할 화면 칸 수 <span class="hint">('분할 화면')</span></label><select id="fx_split"><option value="2">2칸</option><option value="3" selected>3칸</option><option value="4">4칸</option></select></div>
       <div id="lineBox" style="display:none"><label>한 줄 위치 <span class="hint">('감성 한 줄')</span></label><select id="fx_line"><option value="top">위</option><option value="middle">가운데</option><option value="bottom" selected>아래</option></select></div>
@@ -142,24 +209,8 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
     <div class="hint" style="margin-top:8px">장면마다 속도(0.5·1·1.5배)와 스티커(화살표·동그라미·불꽃)는 1번 칸 재료 목록에서 골라요.</div>
   </div>
 
-  <div class="card">
-    <h2><span class="n">3</span><span id="infoTitle">가게 정보</span> <span class="hint" style="font-weight:400">— 입력한 것만 자막에 나와요 (사실만 적어 주세요)</span></h2>
-    <div class="grid2">
-      <div><label id="l_area">지역</label><input type="text" id="i_area"></div>
-      <div><label id="l_name">가게 이름 *</label><input type="text" id="i_name"></div>
-      <div><label id="l_menu">대표 메뉴</label><input type="text" id="i_menu"></div>
-      <div><label id="l_price">가격</label><input type="text" id="i_price"></div>
-      <div><label id="l_loc">위치 한 줄</label><input type="text" id="i_loc"></div>
-      <div><label id="l_hook">한마디 (첫 화면)</label><input type="text" id="i_hook"></div>
-      <div><label id="l_outro">끝 문구 (마지막 화면 · 비우면 안 나와요)</label><input type="text" id="i_outro"></div>
-    </div>
-    <div style="margin-top:10px"><label>자막 더 넣기 (선택 · 한 줄에 하나 · 사실만, 최대 6줄)</label>
-      <textarea id="i_lines" rows="3"></textarea></div>
-    <div class="hint" style="margin-top:8px" id="emHint"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">4</span>소리</h2>
+  <div class="card inner">
+    <h2><span class="n">C</span>소리</h2>
     <div class="grid2">
       <div><label>찍은 영상 원래 소리 크기 <b id="volv">100%</b></label><input type="range" id="i_vol" min="0" max="150" value="100" style="width:100%"></div>
       <div><label>배경음악 (상업용 무료 음원만)</label>
@@ -172,16 +223,20 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
           <div style="display:flex;gap:6px"><input type="text" id="bgmStart" value="0:00" style="width:90px"><button class="btn light" id="bgmTry" style="padding:6px 10px">▶ 여기부터 듣기</button></div></div>
         <div><label>음악 크기 <b id="bgmVolV">30%</b></label><input type="range" id="bgmVol" min="5" max="100" value="30" style="width:100%"></div>
         <div><label>끝부분 서서히 작게 (초)</label><input type="text" id="bgmFade" value="2" style="width:90px"></div>
+        <div><label><input type="checkbox" id="fx_duck"> 원래 소리 나올 때 음악 줄이기</label></div>
         <div id="bgmCreditBox" style="display:none"><label>출처 표시 필요 — 영상 설명에 붙여 넣기</label><button class="btn light" id="bgmCredit" style="padding:6px 10px">📋 출처 문구 복사</button></div>
       </div>
     </div>
   </div>
 
-  <button class="make" id="make">만들기</button>
+  <button class="make" id="make" style="font-size:18px;padding:14px">이 설정으로 만들기</button>
+    </div>
+  </details>
 </div>
 
 <div class="right">
   <div class="card">
+    <div id="versions"></div>
     <div id="player"><div class="empty">만든 영상이 여기에 나와요</div></div>
     <div class="bar"><i id="bar"></i></div>
     <div id="status"></div>
@@ -198,8 +253,20 @@ video{width:100%;max-height:560px;background:#000;border-radius:12px;display:blo
   <div class="top"><h2 style="margin:0">배경음악 고르기 <span class="hint">— 상업적으로 쓸 수 있는 곡만</span></h2><button class="btn" id="musicClose">닫기</button></div>
   <div class="note">🎵 <b>내 음악 파일 넣기</b>: 직접 가진 곡이나, 상업용 무료 음원 사이트(예: Pixabay 음악 — 'Content ID 등록' 표시가 없는 곡)에서 받은 mp3를 넣을 수 있어요. 파일은 이 기기 안에서만 쓰여요.
     <div style="margin-top:8px"><input type="file" id="ownMusic" accept="audio/*,.mp3,.m4a,.wav" style="display:none"><button class="btn" id="ownMusicBtn">＋ 내 음악 파일 넣기</button></div></div>
-  <div id="moods" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"></div>
+  <div class="note" style="margin-top:8px;background:#eef6ff;border-color:#9cc3f0">📁 <b>내 음악 폴더</b> — PC에 있는 곡 폴더를 한 번 연결하면 다음부터 자동으로 읽어요. 목록의 <b>[받기]</b> 곡도 이 폴더에 저장돼요. 곡은 <b>이 PC에서만</b> 쓰이고 어디에도 올라가지 않아요. 새 곡은 앱이 박자·가장 꽉 찬 구간·분위기를 재서 이 기기에만 기억해요.
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <button class="btn" id="connectFolder">📁 음악 폴더 연결</button>
+      <button class="btn light" id="reconnectFolder" style="display:none">↻ 연결한 폴더 다시 열기</button>
+      <input type="file" id="myFiles" multiple accept="audio/*,.mp3,.m4a,.wav" style="display:none"><button class="btn light" id="myFilesBtn">＋ 여러 파일 넣기</button>
+      <button class="btn light" id="rescanFolder">↻ 다시 찾기</button>
+      <span class="hint" id="myMusicStatus"></span></div>
+    <div class="drop" id="dropMusic">🎵 곡 파일을 이 창에 끌어다 놓아도 돼요</div></div>
+  <div id="uses" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap"></div>
+  <div id="moods" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"></div>
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn light" id="getAll">⬇ 이 용도 곡 모두 받기</button><span class="hint" id="dlStatus"></span></div>
+  <div class="hint" id="dlFails" style="color:#b00020"></div>
   <div id="mlist" style="margin-top:10px"></div>
+  <div class="hint" style="margin-top:14px;font-size:12px">더 많은 무료 곡: Pixabay 음악(Content ID 표시 없는 곡), Free Music Archive CC0 곡. 받아서 음악 폴더에 넣으면 자동으로 추가돼요.</div>
 </div></div>
 
 <div class="modal" id="picker"><div class="box">

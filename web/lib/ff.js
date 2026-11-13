@@ -17,7 +17,7 @@ export async function getFF() {
     await f.createDir("/fonts");
     // 글꼴(모두 OFL)을 ffmpeg 안 /fonts 에 넣음 — 자막 프로그램(libass)이 여기서 찾음
     for (const name of [...new Set(FONT_FILES)]) {
-      const b = new Uint8Array(await (await fetch(new URL(`../../assets/fonts/${name}`, import.meta.url))).arrayBuffer());
+      const b = new Uint8Array(await (await fetch(new URL(`../fonts/${name}`, import.meta.url))).arrayBuffer());
       fontBytes[name] = b.slice();
       await f.writeFile("/fonts/" + name, b);
     }

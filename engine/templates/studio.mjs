@@ -69,7 +69,7 @@ export const STUDIO_TEMPLATES = {
   pov: { ...base, id: "pov", name: "POV 위쪽 문구", format: "위쪽 상황 문구",
     desc: "위쪽에 'POV: ○○에서 가족사진' 한 줄 고정, 아래 자막 없음 → 결과 사진",
     look: { title: { font: "gothic", size: TOP.size, y: TOPY, sub: 0, box: "#000000", boxAlpha: 0x60 }, caption: lowCap, end: endLook("gothic", "heavy") },
-    title: I => ({ main: `POV: ${I.name}에서${I.menu ? " " + I.menu : ""}` }),
+    title: I => ({ main: I.name ? `POV: ${I.name}에서${I.menu ? " " + I.menu : ""}` : "" }), // 사진관 이름을 안 적으면 이 줄은 안 나옴
     beats: () => [] },
 
   album: { ...base, id: "album", name: "앨범 넘기기", mode: "album", resultFit: "framelight", format: "결과 사진 모음",

@@ -5,6 +5,8 @@ import { windowScore, windowLightMotion } from "../score.mjs";
 import { snapShotsToBeats } from "../beats.mjs";
 
 const r2 = x => Math.round(x * 100) / 100;
+/** 적지 않은 칸 때문에 생긴 빈 [ ]·겹친 띄어쓰기 정리 (자막은 입력한 것만 — 비면 그 자막은 안 나옴) */
+export const tidy = s => String(s ?? "").replace(/\[\s*\]/g, "").replace(/\s{2,}/g, " ").trim();
 
 /**
  * 대표 컷(첫 장면) 고르기: 사장님이 ★ 표시한 영상 → 없으면 모든 영상에서 [사용자 2026-11-01] '가장 밝고 움직임이 큰 1초 구간'.
@@ -31,9 +33,13 @@ export function pickHero(clips, len, only = null) {
 /** 한 재료 안에서 n개 구간 고르기: 점수 높은 순, 서로 겹치지 않게, 시간 순으로 */
 export function pickWindows(c, n, len, avoid) {
   if (c.kind === "photo") return [0];
-  const cands = [];
-  for (let t = 0.3; t + len <= c.duration - 0.15; t += 0.1) cands.push({ t: r2(t), s: windowScore(c, t, len) });
+  let cands = [];
+  for (let t = 0.3; t + len <= c.duration - 0.15; t += 0.1) cands.push({ t: r2(t), s: windowScore(c, t, len), ...windowLightMotion(c, t, len), jolt: Math.max(0, ...(c.motion || []).filter(x => x.t >= t && x.t <= t + len).map(x => x.v)) });
   if (!cands.length) return [0];
+  // 어둡거나(평균 밝기 45 아래) 크게 흔들리는(그 영상 움직임 가운데값의 4배 넘게 튀는) 구간은 빼기 — 다 빠지면 그대로 씀
+  const med = (a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0)((c.motion || []).map(x => x.v));
+  const good = cands.filter(x => (x.light == null || x.light >= 45) && (!med || x.jolt <= med * 4 + 2));
+  if (good.length) cands = good;
   cands.sort((a, b) => b.s - a.s);
   const gap = Math.max(len + 0.1, (c.duration / n) * 0.5);
   const out = [];
@@ -132,7 +138,7 @@ export function placeTexts(clips, shots, info, tpl, endAt, duration) {
     const start = mine[0].at, span = mine.reduce((a, s) => a + s.dur, 0);
     if (c.caption === "none") { fixed.push({ start, end: start + span, none: true }); return; }
     if (c.caption === "hook" && firstEnd) return; // 한마디는 이미 첫 화면에 나옴
-    const text = c.caption.startsWith("text:") ? c.caption.slice(5) : (beats.find(b => b.field === c.caption)?.text || fieldText(info, c.caption));
+    const text = tidy(c.caption.startsWith("text:") ? c.caption.slice(5) : (beats.find(b => b.field === c.caption)?.text || fieldText(info, c.caption)));
     if (!text) return;
     fixed.push({ start, end: Math.min(start + Math.max(tpl.minCaption ?? 1.5, Math.min(3.5, span)), endAt), text, field: c.caption });
   });
@@ -142,7 +148,7 @@ export function placeTexts(clips, shots, info, tpl, endAt, duration) {
   // 정한 글자끼리 겹치면 앞 글자를 다음 글자 시작에서 끝냄 (같은 자리에 두 줄이 겹쳐 보이지 않게)
   fixed.sort((a, b) => a.start - b.start).forEach((f, k) => { const nx = fixed[k + 1]; if (nx && f.end > nx.start) f.end = nx.start; });
   const used = new Set(fixed.map(f => f.field));
-  for (const f of fixed) if (!f.none) texts.push({ kind: "caption", start: r2(f.start), end: r2(f.end), lines: [f.text], fixed: true });
+  for (const f of fixed) if (!f.none) texts.push({ kind: "caption", start: r2(f.start), end: r2(f.end), lines: [f.text], fixed: true, field: f.field });
   const busy = (a, b) => fixed.find(f => a < f.end && b > f.start);
   let cur = firstEnd;
   for (const b of beats) {
@@ -155,12 +161,12 @@ export function placeTexts(clips, shots, info, tpl, endAt, duration) {
     const next = fixed.filter(x => x.start > cur).sort((a, z) => a.start - z.start)[0];
     if (next && end > next.start) end = next.start;
     if (end - cur < 0.8) { cur = end; continue; }
-    texts.push({ kind: b.kind, start: r2(cur), end: r2(end), lines: b.lines || [b.text] });
+    texts.push({ kind: b.kind, start: r2(cur), end: r2(end), lines: b.lines || [b.text], field: b.field || (b.extra ? "extra" : undefined) });
     cur = end;
   }
   texts.sort((a, b) => a.start - b.start);
-  if (tpl.title) texts.push({ kind: "title", start: 0, end: tpl.titleUntil ? Math.min(tpl.titleUntil, endAt) : endAt, ...tpl.title(info) });
-  texts.push({ kind: "end", start: endAt, end: duration, card: tpl.endCard(info) });
+  if (tpl.title) { const tt = tpl.title(info), main = tidy(tt.main), sub = tidy(tt.sub); if (main || sub) texts.push({ kind: "title", start: 0, end: tpl.titleUntil ? Math.min(tpl.titleUntil, endAt) : endAt, main: main || sub, sub: main ? sub : "" }); }
+  texts.push({ kind: "end", start: endAt, end: duration, card: tpl.endCard(info).map(c => ({ ...c, text: tidy(c.text) })).filter(c => c.text) });
 
   // 6) 효과음: 큰 제목 '슉', 자막 '톡', 정보 카드 '띵' (템플릿이 끌 수 있음)
   const sfxOn = tpl.sfx || { hook: "whoosh", caption: "pop", end: "ding" };
@@ -183,11 +189,12 @@ function fieldText(info, field) {
 function expandBeats(list, info) {
   const out = [];
   for (const b of list) {
-    if (b.kind === "extra") { for (const line of info.lines || []) out.push({ kind: "caption", text: line, dur: b.dur || 2.5, field: null }); continue; }
-    if (b.kind === "hook" && !(b.lines || []).filter(Boolean).length) continue;
-    if (b.kind === "hook") { out.push({ ...b, lines: b.lines.filter(Boolean) }); continue; }
-    if (b.kind === "caption" && !b.text) continue;
-    out.push(b);
+    if (b.kind === "extra") { for (const line of info.lines || []) out.push({ kind: "caption", text: line, dur: b.dur || 2.5, field: null, extra: true }); continue; }
+    const lines = (b.lines || []).map(tidy).filter(Boolean);
+    if (b.kind === "hook" && !lines.length) continue;
+    if (b.kind === "hook") { out.push({ ...b, lines }); continue; }
+    if (b.kind === "caption" && !tidy(b.text)) continue;
+    out.push(b.kind === "caption" ? { ...b, text: tidy(b.text) } : b);
   }
   return out;
 }
