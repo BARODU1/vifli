@@ -343,7 +343,7 @@ function askText(){let k=0,n=0;const body=[];for(const b of bpost.blocks){const 
 규칙
 - 글에 있는 사실만 쓰세요. 숫자, 가격, 날짜, 이름을 새로 만들거나 바꾸지 마세요. 직접 써 봤다거나 가 봤다는 말은 글에 있을 때만 쓰세요.
 - 장면은 ${clamp(Math.min(brow.length,8),1,8)}개 안팎. 장면마다 사진 번호 하나와 소리 내어 읽을 문장 하나.
-- 문장은 띄어쓰기 포함 12~26자, 사람이 말하듯 "~요"로 끝내세요. 앞뒤가 이야기처럼 이어지게 쓰세요.
+- 문장은 띄어쓰기 포함 12~26자, 사람이 말하듯 부드러운 "~요" 말투로, 맞춤법에 맞게 쓰세요. 앞뒤가 이야기처럼 이어지게 쓰세요.
 - 첫 문장은 보는 사람이 멈추게 하는 질문이나 뜻밖의 사실. 글에 없는 과장은 하지 마세요.
 - 마지막 문장은 글의 핵심을 한 번에 정리하세요.
 - 사진은 그 문장 가까이에 있는 것으로 고르고 같은 사진은 한 번만 쓰세요. "표지 그림"은 되도록 쓰지 마세요.
@@ -356,7 +356,7 @@ function askText(){let k=0,n=0;const body=[];for(const b of bpost.blocks){const 
 제목: ${bpost.title}
 ${body.join('\n')}`}
 function takeScript(t){const a=String(t).indexOf('{'),z=String(t).lastIndexOf('}');let j;try{j=JSON.parse(String(t).slice(a,z+1).replace(/[\u201c\u201d]/g,'"'))}catch{throw '답을 읽지 못했어요. 제미나이가 준 답을 처음부터 끝까지 복사해 주세요.'}
- const one=v=>String(v??'').replace(/\*\*|[\r\n]+/g,' ').replace(/\s+/g,' ').trim(),use=[],seen=new Set();for(const c of Array.isArray(j.scenes)?j.scenes:[]){let i=Number(c?.photo)-1;const say=one(c?.say);if(!say)continue;/* 같은 사진을 또 고르거나 없는 번호면 안 쓴 사진으로 바꿔 문장을 살린다 */if(!brow[i]||seen.has(i))i=[...brow.keys()].find(n=>!seen.has(n)&&!brow[n].cover&&!j.scenes.some(q=>Number(q?.photo)-1===n))??-1;if(i<0)continue;seen.add(i);use.push({i,say:say.slice(0,60)})}if(!use.length)throw '답에 쓸 장면이 없어요. 다시 한번 해 주세요.';
+ const one=v=>String(v??'').replace(/\*\*|[\r\n]+/g,' ').replace(/\s+/g,' ').trim().replace(/요요(?=[.!?~]*$)/,'요'),use=[],seen=new Set();for(const c of Array.isArray(j.scenes)?j.scenes:[]){let i=Number(c?.photo)-1;const say=one(c?.say);if(!say)continue;/* 같은 사진을 또 고르거나 없는 번호면 안 쓴 사진으로 바꿔 문장을 살린다 */if(!brow[i]||seen.has(i))i=[...brow.keys()].find(n=>!seen.has(n)&&!brow[n].cover&&!j.scenes.some(q=>Number(q?.photo)-1===n))??-1;if(i<0)continue;seen.add(i);use.push({i,say:say.slice(0,60)})}if(!use.length)throw '답에 쓸 장면이 없어요. 다시 한번 해 주세요.';
  /* 글에 없는 숫자는 사람이 보고 정하게 표시한다 */
  const have=new Set(digits(bpost.title+' '+bpost.blocks.map(b=>b.s||'').join(' '))),odd=t=>digits(t).filter(n=>!have.has(n));const top=use.slice(0,12).map(({i,say})=>({...brow[i],on:true,cap:say,odd:odd(say)}));brow=[...top,...brow.filter((x,i)=>!seen.has(i)||!use.slice(0,12).some(u=>u.i===i)).map(x=>({...x,on:false}))];
  if(one(j.big))$('#bt').value=cutAt(one(j.big),14);if(one(j.small))$('#bs').value=cutAt(one(j.small),18);const bad=[...new Set([...top.flatMap(x=>x.odd),...odd($('#bt').value+' '+$('#bs').value)])];drawPost();brow.ai=true;$('#bn').textContent=$('#bn').textContent.replace('자막은 글에 있는 문장이고,','자막은 AI가 쓴 문장이니 사실이 맞는지 읽어 보세요.');$('#bm').textContent=`대본을 넣었어요. 읽어 보고 고쳐 주세요.${bad.length?' 글에 없는 숫자가 있어요: '+bad.join(', '):''}`}
