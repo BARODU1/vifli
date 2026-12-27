@@ -52,7 +52,7 @@ dialog{border:0;border-radius:18px;padding:22px;max-width:640px;width:calc(100% 
 .aib{background:var(--pl);border-radius:12px;padding:12px;margin-bottom:12px}.aib .nt{margin:7px 0 0}.aib .btn.pri{width:100%}.aib textarea{width:100%;font:inherit;font-size:13px;border:1px solid #cdcdd5;border-radius:9px;padding:8px;background:#fff}.bp em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#c62828;margin-top:3px}#br{max-height:62vh;overflow:auto}#bl{max-height:none}
 </style></head><body>
 <header class="box"><span class="logo">비플리</span><span class="free">크레딧 0 · 설치와 가입 없이</span><div class="seg" id="style"><button data-style="clip">클립형 (차분하게)</button><button data-style="reel">릴스형 (빠르게)</button></div><span class="gap"></span><button class="btn" id="undo">↶ 되돌리기</button><button class="btn" id="sample">예시로 보기</button><div class="sv"><button class="btn pri" id="save"></button><button class="btn pri" id="svm" aria-label="저장 설정 바꾸기" title="저장 설정 바꾸기" aria-haspopup="true" aria-expanded="false">▾</button><div class="svl" id="svl" hidden></div></div></header>
-<div class="box left"><h2>내 영상·사진 <span id="bc"></span></h2><button class="btn pri" id="addb">＋ 영상·사진 올리기</button><button class="btn" id="blog" hidden>블로그 글로 만들기</button><div class="bin" id="bin"></div></div>
+<div class="box left"><h2>내 영상·사진 <span id="bc"></span></h2><button class="btn pri" id="addb">＋ 영상·사진 올리기</button><button class="btn" id="blog">블로그 글로 만들기</button><div class="bin" id="bin"></div></div>
 <div class="box mid"><div class="fit"><div class="ph" id="ph"><div class="phi" id="phi"></div></div></div><div class="ctl"><button class="btn pri" id="play">▶ 재생</button><span id="time"></span><button class="btn" id="safe">가려지는 곳 보기</button></div></div>
 <div class="box right" id="right"><button class="btn auto" id="auto">✨ 자동으로 만들기</button><section><h2>글꼴 <button id="five">5개 바꾸기</button></h2><div class="fo" id="fo"></div></section>
 <div class="seg" id="mode"><button data-mode="scene">장면</button><button data-mode="title">제목</button><button data-mode="voice">목소리</button><button data-mode="music">음악</button></div>
@@ -327,8 +327,8 @@ async function autoMake(old){const say2=(m,p)=>{$('#apm').textContent=m;$('#ap .
 function autoForm(){$('#af').hidden=false;$('#ap').hidden=true;$('#ago').hidden=false;$('#ax').textContent='닫기'}
 function openAuto(){stop();if(!bin.length)return toast('먼저 영상이나 사진을 넣어 주세요.');autoForm();$('#an').value=st.b;$('#as').value=st.a;$('#ay').value=st.style;$('#akey').value=$('#key').value;const o=oldLook();$('#agn').hidden=!o;if(o)$('#agt').textContent=[FONTS[o.font]+' 글꼴','자막 '+o.csz+'%',o.style==='reel'?'릴스형':'클립형',o.len+'초쯤',o.mood?o.mood+' 음악':'음악 없음',o.b].filter(Boolean).join(' · ');$('#ad').showModal()}
 $('#auto').onclick=openAuto;$('#ago').onclick=()=>autoMake();$('#ax').onclick=()=>{autoStop=true;if(!$('#af').hidden)$('#ad').close()};$('#ad').oncancel=()=>{autoStop=true};for(const x of document.querySelectorAll('[name=aw]'))x.onchange=()=>$('#ak').hidden=document.querySelector('[name=aw]:checked').value!=='ai'
-/* 블로그 글로 만들기: 네이버가 다른 사이트에서 바로 읽는 것을 막아 바로두 허브가 대신 읽어 준다. 허브에 반영되기 전에는 주소 끝에 ?blog=1 을 붙여야 단추가 보인다 */
-let HUB='https://blog-video.barodu-hub.pages.dev',brow=[],bno=0;$('#blog').hidden=new URLSearchParams(location.search).get('blog')!=='1';
+/* 블로그 글로 만들기: 네이버가 다른 사이트에서 바로 읽는 것을 막아 바로두 허브가 대신 읽어 준다 */
+let HUB='https://barodu-hub.pages.dev',brow=[],bno=0;
 const cutAt=(s,n)=>{if(s.length<=n)return s;const i=s.lastIndexOf(' ',n);return s.slice(0,i>n/2?i:n).trim()};
 /* 글의 제목을 두 줄로: 앞 토막이 큰 줄, 다음 토막이 작은 줄. 새 말은 만들지 않는다 */
 function twoLines(t){const p=t.replace(/\p{Extended_Pictographic}|\ufe0f/gu,'').split(/\s*[|｜,:·!?—–\[\]()]\s*|\s-\s/).map(s=>s.trim()).filter(Boolean),a=p[0]||'';if(a.length<=14)return[a,cutAt(p[1]||'',18)];const w=a.split(' ');let b='';while(w.length&&(w.at(-1)+' '+b).trim().length<=14)b=(w.pop()+' '+b).trim();return b?[b,cutAt(w.join(' '),18)]:[a.slice(0,14),'']}
