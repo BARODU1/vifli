@@ -49,3 +49,8 @@
 ## 바로두 성우
 - `부품/voice/barodu-voice.js`: 바로두가 만든 파일을 고치지 않고 그대로 넣음. 목소리는 사용자 본인의 Gemini API 키로 Google Gemini 를 불러 만듦.
 - 바로두 캐릭터 그림은 설치 파일에 들어 있지 않음.
+
+## 새 판 (/new)
+- Mediabunny 1.66.8 — MPL-2.0, 고치지 않고 사용. 원본: https://github.com/Vanilagy/mediabunny (라이선스: new/lib/mediabunny.LICENSE-MPL-2.0.txt)
+- AI 목소리 샘플 9개 — Google Gemini TTS로 만든 소리(new/voice)
+- 예시 사진 — 바로두가 직접 찍은 사진(new/sample)
